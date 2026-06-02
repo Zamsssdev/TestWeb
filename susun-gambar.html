@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gabung Gambar</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f4f3ef; min-height: 100vh; padding: 32px 16px; color: #1a1a18; }
+  .container { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: #888; margin-bottom: 20px; }
+
+  #drop-area {
+    border: 2px dashed #ccc; border-radius: 12px; padding: 36px 20px;
+    text-align: center; cursor: pointer; background: #fff;
+    transition: border-color 0.15s, background 0.15s; margin-bottom: 16px;
+  }
+  #drop-area.drag-over { border-color: #333; background: #f9f8f5; }
+  #drop-area svg { display: block; margin: 0 auto 10px; opacity: 0.4; }
+  #drop-area p { font-size: 15px; color: #444; margin-bottom: 4px; }
+  #drop-area span { font-size: 12px; color: #aaa; }
+  #file-input { display: none; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .btn { font-size: 13px; padding: 6px 14px; border-radius: 8px; border: 1px solid #ddd; background: #fff; color: #333; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { background: #f4f3ef; }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn.primary { background: #1a1a18; color: #fff; border-color: #1a1a18; }
+  .btn.primary:hover { background: #333; }
+  .stats { font-size: 12px; color: #aaa; margin-left: auto; }
+
+  #stack { display: flex; flex-direction: column; }
+  .img-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; background: #fff;
+    border: 1px solid #e5e5e2; margin-top: -1px;
+  }
+  .img-row:first-child { border-radius: 10px 10px 0 0; }
+  .img-row:last-child { border-radius: 0 0 10px 10px; }
+  .img-row:only-child { border-radius: 10px; }
+  .row-num { font-size: 12px; color: #bbb; width: 20px; text-align: right; flex-shrink: 0; }
+  .thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; display: block; flex-shrink: 0; }
+  .row-info { flex: 1; min-width: 0; }
+  .row-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-size { font-size: 11px; color: #aaa; margin-top: 3px; }
+  .row-actions { display: flex; gap: 4px; flex-shrink: 0; }
+  .icon-btn { background: none; border: none; cursor: pointer; color: #bbb; padding: 5px; border-radius: 6px; display: flex; align-items: center; }
+  .icon-btn:hover { color: #333; background: #f4f3ef; }
+  .icon-btn:disabled { opacity: 0.2; cursor: default; }
+  .empty { text-align: center; padding: 28px; font-size: 13px; color: #bbb; background: #fff; border-radius: 10px; border: 1px solid #e5e5e2; }
+
+  .options { background: #fff; border-radius: 10px; border: 1px solid #e5e5e2; padding: 14px 16px; margin-bottom: 14px; display: none; }
+  .options h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #555; }
+  .opt-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; color: #444; }
+  .opt-row label { min-width: 110px; }
+  .opt-row input[type=number], .opt-row select { font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid #ddd; width: 80px; }
+  .opt-row input[type=color] { width: 36px; height: 28px; border-radius: 6px; border: 1px solid #ddd; cursor: pointer; padding: 2px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🖼️ Gabung Gambar</h1>
+  <p class="sub">Upload beberapa gambar — akan digabung jadi <strong>satu gambar panjang ke bawah</strong> sesuai urutan.</p>
+
+  <div id="drop-area" onclick="document.getElementById('file-input').click()">
+    <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+      <path d="M12 16V4m0 0-3 3m3-3 3 3M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+    </svg>
+    <p>Klik atau drag & drop gambar ke sini</p>
+    <span>Bisa pilih banyak sekaligus · JPG, PNG, WEBP, dll</span>
+  </div>
+  <input type="file" id="file-input" accept="image/*" multiple>
+
+  <div class="options" id="options">
+    <h3>⚙️ Pengaturan</h3>
+    <div class="opt-row">
+      <label>Lebar output (px)</label>
+      <input type="number" id="opt-width" value="800" min="100" max="4000" step="50">
+      <span style="font-size:12px;color:#aaa">kosong = otomatis dari gambar pertama</span>
+    </div>
+    <div class="opt-row">
+      <label>Jarak antar gambar</label>
+      <input type="number" id="opt-gap" value="0" min="0" max="200">
+      <span style="font-size:12px;color:#aaa">px</span>
+    </div>
+    <div class="opt-row">
+      <label>Warna latar</label>
+      <input type="color" id="opt-bg" value="#ffffff">
+    </div>
+    <div class="opt-row">
+      <label>Format simpan</label>
+      <select id="opt-format">
+        <option value="image/png">PNG</option>
+        <option value="image/jpeg" selected>JPG</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn" id="btn-sort" onclick="sortByName()" disabled>↕ Urutkan A–Z</button>
+    <button class="btn" id="btn-clear" onclick="clearAll()" disabled>🗑 Hapus semua</button>
+    <button class="btn primary" id="btn-save" onclick="gabungDanSimpan()" disabled>⬇ Gabung & Simpan</button>
+    <span class="stats" id="stats"></span>
+  </div>
+
+  <div id="stack"><div class="empty">Belum ada gambar. Upload dulu di atas.</div></div>
+  <canvas id="canvas" style="display:none"></canvas>
+</div>
+
+<script>
+let items = [];
+
+document.getElementById('file-input').addEventListener('change', e => addFiles(e.target.files));
+
+const drop = document.getElementById('drop-area');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag-over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag-over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('drag-over');
+  addFiles(e.dataTransfer.files);
+});
+
+function addFiles(files) {
+  const imgs = Array.from(files).filter(f => f.type.startsWith('image/'));
+  let loaded = 0;
+  imgs.forEach(f => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        items.push({ src: e.target.result, name: f.name, size: f.size, w: img.naturalWidth, h: img.naturalHeight });
+        loaded++;
+        if (loaded === imgs.length) render();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(f);
+  });
+}
+
+function render() {
+  const stack = document.getElementById('stack');
+  document.getElementById('options').style.display = items.length > 0 ? 'block' : 'none';
+  if (items.length === 0) {
+    stack.innerHTML = '<div class="empty">Belum ada gambar. Upload dulu di atas.</div>';
+    updateBtns(); return;
+  }
+  stack.innerHTML = '';
+  items.forEach((item, i) => {
+    const row = document.createElement('div');
+    row.className = 'img-row';
+    row.innerHTML = `
+      <span class="row-num">${i+1}</span>
+      <img class="thumb" src="${item.src}" alt="${item.name}">
+      <div class="row-info">
+        <div class="row-name">${item.name}</div>
+        <div class="row-size">${fmtSize(item.size)} · ${item.w}×${item.h}px</div>
+      </div>
+      <div class="row-actions">
+        <button class="icon-btn" title="Naik" onclick="move(${i},-1)" ${i===0?'disabled':''}>▲</button>
+        <button class="icon-btn" title="Turun" onclick="move(${i},1)" ${i===items.length-1?'disabled':''}>▼</button>
+        <button class="icon-btn" title="Hapus" onclick="remove(${i})">✕</button>
+      </div>
+    `;
+    stack.appendChild(row);
+  });
+  updateBtns();
+  document.getElementById('stats').textContent = items.length + ' gambar';
+}
+
+function move(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= items.length) return;
+  [items[i], items[j]] = [items[j], items[i]];
+  render();
+}
+function remove(i) { items.splice(i, 1); render(); }
+function clearAll() { items = []; render(); }
+function sortByName() { items.sort((a,b) => a.name.localeCompare(b.name)); render(); }
+
+function updateBtns() {
+  const has = items.length > 0;
+  ['btn-sort','btn-clear','btn-save'].forEach(id => document.getElementById(id).disabled = !has);
+  if (!has) document.getElementById('stats').textContent = '';
+}
+
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return Math.round(b/1024) + ' KB';
+  return (b/1024/1024).toFixed(1) + ' MB';
+}
+
+function gabungDanSimpan() {
+  if (items.length === 0) return;
+
+  const targetW = parseInt(document.getElementById('opt-width').value) || items[0].w;
+  const gap = parseInt(document.getElementById('opt-gap').value) || 0;
+  const bg = document.getElementById('opt-bg').value;
+  const fmt = document.getElementById('opt-format').value;
+  const ext = fmt === 'image/png' ? 'png' : 'jpg';
+
+  // Hitung total tinggi
+  const scaledHeights = items.map(item => Math.round((item.h / item.w) * targetW));
+  const totalH = scaledHeights.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+
+  const canvas = document.getElementById('canvas');
+  canvas.width = targetW;
+  canvas.height = totalH;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, targetW, totalH);
+
+  let y = 0;
+  let drawn = 0;
+
+  items.forEach((item, i) => {
+    const img = new Image();
+    img.onload = () => {
+      const sh = scaledHeights[i];
+      ctx.drawImage(img, 0, y, targetW, sh);
+      y += sh + gap;
+      drawn++;
+      if (drawn === items.length) {
+        const a = document.createElement('a');
+        a.download = 'gabungan.' + ext;
+        a.href = canvas.toDataURL(fmt, 0.95);
+        a.click();
+      }
+    };
+    img.src = item.src;
+  });
+
+  // Reset y untuk urutan yang benar — gambar load async tapi kita draw berurutan
+  // Gunakan pendekatan sequential
+  y = 0;
+  drawn = 0;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, targetW, totalH);
+
+  function drawNext(idx) {
+    if (idx >= items.length) {
+      const a = document.createElement('a');
+      a.download = 'gabungan.' + ext;
+      a.href = canvas.toDataURL(fmt, 0.95);
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const sh = scaledHeights[idx];
+      ctx.drawImage(img, 0, y, targetW, sh);
+      y += sh + gap;
+      drawNext(idx + 1);
+    };
+    img.src = items[idx].src;
+  }
+
+  y = 0;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, targetW, totalH);
+  drawNext(0);
+}
+</script>
+</body>
+</html>
