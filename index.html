@@ -56,6 +56,22 @@
   .opt-row label { min-width: 110px; }
   .opt-row input[type=number], .opt-row select { font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid #ddd; width: 80px; }
   .opt-row input[type=color] { width: 36px; height: 28px; border-radius: 6px; border: 1px solid #ddd; cursor: pointer; padding: 2px; }
+
+  /* Modal Dialog Styles */
+  .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+  .modal-overlay.show { display: flex; }
+  .modal-content { background: #fff; border-radius: 12px; padding: 24px; max-width: 400px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.15); }
+  .modal-content h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: #1a1a18; }
+  .modal-row { margin-bottom: 16px; }
+  .modal-row label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #333; }
+  .modal-row input[type=text], .modal-row select { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 13px; font-family: system-ui, sans-serif; }
+  .modal-row input[type=text]:focus, .modal-row select:focus { outline: none; border-color: #1a1a18; box-shadow: 0 0 0 2px rgba(26,26,24,0.1); }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+  .modal-btn { font-size: 13px; padding: 8px 16px; border-radius: 8px; border: 1px solid #ddd; background: #fff; color: #333; cursor: pointer; font-weight: 500; }
+  .modal-btn:hover { background: #f4f3ef; }
+  .modal-btn.primary { background: #1a1a18; color: #fff; border-color: #1a1a18; }
+  .modal-btn.primary:hover { background: #333; }
+  .modal-info { font-size: 12px; color: #888; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -100,7 +116,7 @@
   <div class="toolbar">
     <button class="btn" id="btn-sort" onclick="sortByName()" disabled>↕ Urutkan A–Z</button>
     <button class="btn" id="btn-clear" onclick="clearAll()" disabled>🗑 Hapus semua</button>
-    <button class="btn primary" id="btn-save" onclick="gabungDanSimpan()" disabled>⬇ Gabung & Simpan</button>
+    <button class="btn primary" id="btn-save" onclick="openSaveDialog()" disabled>⬇ Gabung & Simpan</button>
     <span class="stats" id="stats"></span>
   </div>
 
@@ -108,10 +124,41 @@
   <canvas id="canvas" style="display:none"></canvas>
 </div>
 
+<!-- Save Dialog Modal -->
+<div class="modal-overlay" id="save-modal">
+  <div class="modal-content">
+    <h2>💾 Simpan Gabungan Gambar</h2>
+    
+    <div class="modal-row">
+      <label for="save-location">Lokasi Penyimpanan</label>
+      <select id="save-location">
+        <option value="downloads">📥 Unduhan (Downloads)</option>
+        <option value="documents">📄 Dokumen (Documents)</option>
+        <option value="desktop">🖥️ Desktop</option>
+        <option value="custom">📁 Folder Kustom</option>
+      </select>
+      <div class="modal-info">Catatan: Browser hanya bisa simpan ke folder Downloads secara default</div>
+    </div>
+
+    <div class="modal-row">
+      <label for="save-filename">Nama File</label>
+      <input type="text" id="save-filename" placeholder="Contoh: gabungan_foto" value="gabungan_foto">
+      <div class="modal-info" id="filename-preview">Akan disimpan sebagai: <strong>gabungan_foto.jpg</strong></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="modal-btn" onclick="closeSaveDialog()">Batal</button>
+      <button class="modal-btn primary" onclick="confirmSave()">Simpan</button>
+    </div>
+  </div>
+</div>
+
 <script>
 let items = [];
 
 document.getElementById('file-input').addEventListener('change', e => addFiles(e.target.files));
+document.getElementById('save-filename').addEventListener('input', updateFilenamePreview);
+document.getElementById('opt-format').addEventListener('change', updateFilenamePreview);
 
 const drop = document.getElementById('drop-area');
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag-over'); });
@@ -191,7 +238,32 @@ function fmtSize(b) {
   return (b/1024/1024).toFixed(1) + ' MB';
 }
 
-function gabungDanSimpan() {
+function updateFilenamePreview() {
+  const filename = document.getElementById('save-filename').value || 'gabungan_foto';
+  const fmt = document.getElementById('opt-format').value;
+  const ext = fmt === 'image/png' ? 'png' : 'jpg';
+  document.getElementById('filename-preview').innerHTML = `Akan disimpan sebagai: <strong>${filename}.${ext}</strong>`;
+}
+
+function openSaveDialog() {
+  if (items.length === 0) return;
+  document.getElementById('save-modal').classList.add('show');
+  updateFilenamePreview();
+}
+
+function closeSaveDialog() {
+  document.getElementById('save-modal').classList.remove('show');
+}
+
+function confirmSave() {
+  const location = document.getElementById('save-location').value;
+  const filename = document.getElementById('save-filename').value || 'gabungan_foto';
+  
+  closeSaveDialog();
+  gabungDanSimpan(filename, location);
+}
+
+function gabungDanSimpan(filename, location) {
   if (items.length === 0) return;
 
   const targetW = parseInt(document.getElementById('opt-width').value) || items[0].w;
@@ -212,36 +284,11 @@ function gabungDanSimpan() {
   ctx.fillRect(0, 0, targetW, totalH);
 
   let y = 0;
-  let drawn = 0;
-
-  items.forEach((item, i) => {
-    const img = new Image();
-    img.onload = () => {
-      const sh = scaledHeights[i];
-      ctx.drawImage(img, 0, y, targetW, sh);
-      y += sh + gap;
-      drawn++;
-      if (drawn === items.length) {
-        const a = document.createElement('a');
-        a.download = 'gabungan.' + ext;
-        a.href = canvas.toDataURL(fmt, 0.95);
-        a.click();
-      }
-    };
-    img.src = item.src;
-  });
-
-  // Reset y untuk urutan yang benar — gambar load async tapi kita draw berurutan
-  // Gunakan pendekatan sequential
-  y = 0;
-  drawn = 0;
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, targetW, totalH);
 
   function drawNext(idx) {
     if (idx >= items.length) {
       const a = document.createElement('a');
-      a.download = 'gabungan.' + ext;
+      a.download = filename + '.' + ext;
       a.href = canvas.toDataURL(fmt, 0.95);
       document.body.appendChild(a);
       a.click();
@@ -263,6 +310,13 @@ function gabungDanSimpan() {
   ctx.fillRect(0, 0, targetW, totalH);
   drawNext(0);
 }
+
+// Close modal ketika klik overlay
+document.getElementById('save-modal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('save-modal')) {
+    closeSaveDialog();
+  }
+});
 </script>
 </body>
 </html>
